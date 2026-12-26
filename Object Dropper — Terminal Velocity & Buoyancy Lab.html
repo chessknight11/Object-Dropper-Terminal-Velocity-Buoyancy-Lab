@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Object Dropper — Terminal Velocity & Buoyancy Lab</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 25% 15%, #1e293b 0%, #0f172a 48%, #070b14 100%);
+      color: #e2e8f0;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    .font-mono-num {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+    canvas#labCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      touch-action: none;
+    }
+    /* Custom range slider */
+    input[type="range"].lab-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: #334155;
+      outline: none;
+    }
+    input[type="range"].lab-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #f8fafc;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+    }
+    input[type="range"].lab-slider::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #f8fafc;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+    }
+  </style>
+</head>
+<body class="p-3 sm:p-5">
+  <div class="max-w-7xl mx-auto">
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+      <div>
+        <div class="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-widest text-sky-400 mb-0.5">
+          <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+          Fluid Mechanics Simulation
+        </div>
+        <h1 class="text-xl sm:text-2xl font-bold text-white tracking-tight">
+          Object Dropper — <span class="text-sky-400">Terminal Velocity &amp; Buoyancy Lab</span>
+        </h1>
+      </div>
+      <div class="flex items-center gap-2 text-xs text-slate-300 bg-slate-800/70 border border-slate-700/80 rounded-xl px-3 py-1.5 w-fit">
+        <span class="px-1.5 py-0.5 rounded bg-slate-700 text-sky-300 font-semibold">Right-Click</span>
+        <span>canvas to release ball</span>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+      <!-- Left: Canvas Stage -->
+      <div class="lg:col-span-7 xl:col-span-7 flex flex-col gap-3">
+        <div class="glass-panel rounded-2xl overflow-hidden relative h-[540px] sm:h-[620px]">
+          <canvas id="labCanvas"></canvas>
+
+          <!-- Floating status badge -->
+          <div id="stageBadge" class="absolute top-3 left-3 px-3 py-1 rounded-full text-xs font-semibold bg-slate-900/80 border border-slate-700 text-slate-200 backdrop-blur-sm pointer-events-none">
+            Ready — Right-click to drop
+          </div>
+
+          <!-- Big floating stopwatch readout -->
+          <div class="absolute top-3 right-3 bg-slate-900/85 border border-slate-700 rounded-xl px-3.5 py-2 text-right backdrop-blur-sm pointer-events-none">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Fall Timer</div>
+            <div id="canvasTimer" class="font-mono-num text-2xl sm:text-3xl font-bold text-emerald-400 leading-none mt-0.5">0.000 s</div>
+          </div>
+        </div>
+
+        <!-- Action Bar -->
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <button id="dropBtn" type="button" class="py-2.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-[0.99] text-slate-950 font-bold text-sm transition shadow-lg shadow-sky-500/20 cursor-pointer">
+            Drop (Right-Click)
+          </button>
+          <button id="resetBtn" type="button" class="py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-[0.99] text-slate-100 border border-slate-600 font-semibold text-sm transition cursor-pointer">
+            Reset Ball
+          </button>
+          <button id="clearHistoryBtn" type="button" class="col-span-2 sm:col-span-1 py-2.5 px-4 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 border border-slate-700 font-medium text-sm transition cursor-pointer">
+            Clear History
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Controls & Live Telemetry -->
+      <div class="lg:col-span-5 xl:col-span-5 flex flex-col gap-4">
+
+        <!-- Live Telemetry Card -->
+        <section class="glass-panel rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">Live Telemetry</h2>
+            <span id="statePill" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+              CLAMPED
+            </span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-3">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Velocity</div>
+              <div id="telVel" class="font-mono-num text-lg font-bold text-sky-300 mt-0.5">0.00 m/s</div>
+            </div>
+            <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-3">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Depth (from surface)</div>
+              <div id="telDepth" class="font-mono-num text-lg font-bold text-white mt-0.5">0.0 cm</div>
+            </div>
+            <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-3">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Density Ratio (ρb / ρf)</div>
+              <div id="telRatio" class="font-mono-num text-lg font-bold text-amber-300 mt-0.5">7.85×</div>
+              <div id="telBuoyancyNote" class="text-[10px] text-slate-400 mt-0.5">Sinks</div>
+            </div>
+            <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-3">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400">Net Force</div>
+              <div id="telForce" class="font-mono-num text-lg font-bold text-rose-300 mt-0.5">↓ 0.00 N</div>
+              <div id="telTerm" class="text-[10px] text-slate-400 mt-0.5">Waiting for drop</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Parameters Card -->
+        <section class="glass-panel rounded-2xl p-4 space-y-4">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">Experiment Parameters</h2>
+
+          <!-- Liquid Selector -->
+          <div>
+            <div class="flex justify-between items-baseline mb-1.5">
+              <label for="liquidSelect" class="text-xs font-semibold text-slate-200">Liquid Medium</label>
+              <span id="liquidMeta" class="font-mono-num text-[11px] text-sky-400">1000 kg/m³ • 0.001 Pa·s</span>
+            </div>
+            <select id="liquidSelect" class="w-full rounded-xl bg-slate-900 border border-slate-700 text-slate-100 text-sm px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-sky-500">
+            </select>
+          </div>
+
+          <!-- Ball Material Selector -->
+          <div>
+            <div class="flex justify-between items-baseline mb-1.5">
+              <label for="materialSelect" class="text-xs font-semibold text-slate-200">Ball Material</label>
+              <span id="materialMeta" class="font-mono-num text-[11px] text-amber-300">7850 kg/m³</span>
+            </div>
+            <select id="materialSelect" class="w-full rounded-xl bg-slate-900 border border-slate-700 text-slate-100 text-sm px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-sky-500">
+            </select>
+          </div>
+
+          <!-- Radius Slider -->
+          <div>
+            <div class="flex justify-between items-baseline mb-1.5">
+              <label for="radiusSlider" class="text-xs font-semibold text-slate-200">Ball Radius</label>
+              <span id="radiusValue" class="font-mono-num text-xs text-slate-300">22 mm</span>
+            </div>
+            <input id="radiusSlider" type="range" min="10" max="40" step="1" value="22" class="lab-slider" />
+          </div>
+
+          <!-- Drop Height Slider -->
+          <div>
+            <div class="flex justify-between items-baseline mb-1.5">
+              <label for="heightSlider" class="text-xs font-semibold text-slate-200">Drop Height Above Surface</label>
+              <span id="heightValue" class="font-mono-num text-xs text-slate-300">16 cm</span>
+            </div>
+            <input id="heightSlider" type="range" min="5" max="30" step="1" value="16" class="lab-slider" />
+          </div>
+        </section>
+
+        <!-- Run History Table -->
+        <section class="glass-panel rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-2.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400">Run History</h2>
+            <span id="historyCount" class="text-[11px] text-slate-500">0 runs</span>
+          </div>
+          <div class="overflow-y-auto max-h-[160px] rounded-xl border border-slate-800 bg-slate-950/60">
+            <table class="w-full text-xs text-left">
+              <thead class="text-[10px] uppercase tracking-wider text-slate-400 bg-slate-900/90 sticky top-0">
+                <tr>
+                  <th class="px-3 py-2">Liquid</th>
+                  <th class="px-3 py-2">Ball</th>
+                  <th class="px-3 py-2 text-right">Time</th>
+                </tr>
+              </thead>
+              <tbody id="historyBody" class="divide-y divide-slate-800/80 text-slate-300">
+                <tr>
+                  <td colspan="3" class="px-3 py-4 text-center text-slate-500 italic">Drop a ball to record results</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. REALISTIC LIQUID & BALL MATERIAL DEFINITIONS
+    // =========================================================================
+    const LIQUIDS = {
+      water: {
+        name: 'Water',
+        density: 1000,       // kg/m³
+        viscosity: 0.001,    // Pa·s
+        topColor: 'rgba(56, 189, 248, 0.36)',
+        bottomColor: 'rgba(2, 132, 199, 0.62)',
+        surfaceColor: 'rgba(186, 230, 253, 0.85)',
+        bubbleColor: 'rgba(224, 242, 254, 0.45)',
+        opaque: false,
+        dragBoost: 1,
+        restitution: 0.15,
+        jello: false
+      },
+      saltwater: {
+        name: 'Salt Water',
+        density: 1025,
+        viscosity: 0.0011,
+        topColor: 'rgba(20, 184, 166, 0.40)',
+        bottomColor: 'rgba(15, 118, 110, 0.68)',
+        surfaceColor: 'rgba(153, 246, 228, 0.82)',
+        bubbleColor: 'rgba(204, 251, 241, 0.42)',
+        opaque: false,
+        dragBoost: 1,
+        restitution: 0.15,
+        jello: false
+      },
+      milk: {
+        name: 'Milk',
+        density: 1030,
+        viscosity: 0.002,
+        topColor: 'rgba(248, 250, 252, 0.92)',
+        bottomColor: 'rgba(226, 232, 240, 0.96)',
+        surfaceColor: 'rgba(255, 255, 255, 0.98)',
+        bubbleColor: 'rgba(255, 255, 255, 0.5)',
+        opaque: true,
+        dragBoost: 1.05,
+        restitution: 0.12,
+        jello: false
+      },
+      oil: {
+        name: 'Vegetable Oil',
+        density: 920,
+        viscosity: 0.05,
+        topColor: 'rgba(250, 204, 21, 0.42)',
+        bottomColor: 'rgba(180, 130, 10, 0.68)',
+        surfaceColor: 'rgba(254, 240, 138, 0.88)',
+        bubbleColor: 'rgba(254, 249, 195, 0.4)',
+        opaque: false,
+        dragBoost: 1.0,
+        restitution: 0.08,
+        jello: false
+      },
+      honey: {
+        name: 'Honey',
+        density: 1420,
+        viscosity: 5.0,
+        topColor: 'rgba(245, 158, 11, 0.72)',
+        bottomColor: 'rgba(146, 64, 14, 0.90)',
+        surfaceColor: 'rgba(253, 224, 71, 0.82)',
+        bubbleColor: 'rgba(254, 215, 170, 0.35)',
+        opaque: false,
+        dragBoost: 1.15,
+        restitution: 0.02,
+        jello: false
+      },
+      mercury: {
+        name: 'Mercury',
+        density: 13546,
+        viscosity: 0.0015,
+        topColor: 'rgba(203, 213, 225, 0.95)',
+        bottomColor: 'rgba(71, 85, 105, 0.98)',
+        surfaceColor: 'rgba(241, 245, 249, 0.98)',
+        bubbleColor: 'rgba(255, 255, 255, 0.2)',
+        opaque: true,
+        metallic: true,
+        dragBoost: 1.0,
+        restitution: 0.32,
+        jello: false
+      },
+      jello: {
+        name: 'Jello / Gelatin',
+        density: 1050,
+        viscosity: 12.0,
+        topColor: 'rgba(244, 63, 94, 0.56)',
+        bottomColor: 'rgba(159, 18, 57, 0.78)',
+        surfaceColor: 'rgba(253, 164, 175, 0.9)',
+        bubbleColor: 'rgba(255, 228, 230, 0.38)',
+        opaque: false,
+        dragBoost: 1.8,
+        restitution: 0.42,
+        jello: true
+      }
+    };
+
+    const MATERIALS = {
+      styrofoam: { name: 'Styrofoam', density: 50,    base: '#f8fafc', hi: '#ffffff', lo: '#cbd5e1', style: 'speckled' },
+      cork:      { name: 'Cork',      density: 240,   base: '#d4a373', hi: '#e9c496', lo: '#8c5a2b', style: 'speckled' },
+      wood:      { name: 'Wood (Oak)',density: 750,   base: '#9c6644', hi: '#c79263', lo: '#582f0e', style: 'wood' },
+      ice:       { name: 'Ice',       density: 917,   base: '#bae6fd', hi: '#f0f9ff', lo: '#38bdf8', style: 'glass' },
+      rubber:    { name: 'Rubber',    density: 1200,  base: '#334155', hi: '#64748b', lo: '#0f172a', style: 'matte' },
+      glass:     { name: 'Glass',     density: 2500,  base: 'rgba(224,242,254,0.55)', hi: '#ffffff', lo: 'rgba(56,189,248,0.65)', style: 'glass' },
+      aluminum:  { name: 'Aluminum',  density: 2700,  base: '#cbd5e1', hi: '#f8fafc', lo: '#64748b', style: 'metal' },
+      steel:     { name: 'Steel',     density: 7850,  base: '#64748b', hi: '#e2e8f0', lo: '#1e293b', style: 'metal' },
+      lead:      { name: 'Lead',      density: 11340, base: '#475569', hi: '#94a3b8', lo: '#0f172a', style: 'matte' },
+      gold:      { name: 'Gold',      density: 19300, base: '#f59e0b', hi: '#fef08a', lo: '#92400e', style: 'metal' }
+    };
+
+    const G = 9.81;             // m/s²
+    const TUBE_DEPTH_M = 1.00;  // 1.00 meter liquid column
+
+    // =========================================================================
+    // 2. DOM & STATE
+    // =========================================================================
+    const canvas = document.getElementById('labCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const liquidSelect = document.getElementById('liquidSelect');
+    const materialSelect = document.getElementById('materialSelect');
+    const radiusSlider = document.getElementById('radiusSlider');
+    const heightSlider = document.getElementById('heightSlider');
+    const dropBtn = document.getElementById('dropBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+
+    const liquidMeta = document.getElementById('liquidMeta');
+    const materialMeta = document.getElementById('materialMeta');
+    const radiusValue = document.getElementById('radiusValue');
+    const heightValue = document.getElementById('heightValue');
+
+    const stageBadge = document.getElementById('stageBadge');
+    const canvasTimer = document.getElementById('canvasTimer');
+    const statePill = document.getElementById('statePill');
+    const telVel = document.getElementById('telVel');
+    const telDepth = document.getElementById('telDepth');
+    const telRatio = document.getElementById('telRatio');
+    const telBuoyancyNote = document.getElementById('telBuoyancyNote');
+    const telForce = document.getElementById('telForce');
+    const telTerm = document.getElementById('telTerm');
+    const historyBody = document.getElementById('historyBody');
+    const historyCount = document.getElementById('historyCount');
+
+    // Populate dropdowns
+    Object.entries(LIQUIDS).forEach(([k, v]) => {
+      const opt = document.createElement('option');
+      opt.value = k;
+      opt.textContent = `${v.name} (${v.density} kg/m³)`;
+      liquidSelect.appendChild(opt);
+    });
+    Object.entries(MATERIALS).forEach(([k, v]) => {
+      const opt = document.createElement('option');
+      opt.value = k;
+      opt.textContent = `${v.name} (${v.density} kg/m³)`;
+      materialSelect.appendChild(opt);
+    });
+    liquidSelect.value = 'water';
+    materialSelect.value = 'steel';
+
+    let selectedLiquid = 'water';
+    let selectedMaterial = 'steel';
+    let radiusMm = 22;
+    let dropHeightCm = 16;
+
+    // Tube geometry (computed on resize)
+    let geom = { w: 700, h: 600, tubeX: 250, tubeW: 200, surfaceY: 200, floorY: 560, pxPerM: 360 };
+
+    // Simulation state
+    let sim = {
+      status: 'clamped', // 'clamped' | 'air' | 'in_liquid' | 'bottom' | 'floating'
+      y: -0.16,          // meters relative to surface (negative = above surface, positive = depth)
+      vy: 0,             // m/s (positive = downward)
+      timer: 0,
+      timerRunning: false,
+      timerStarted: false,
+      netForce: 0,
+      recorded: false,
+      settleTime: 0,
+      jelloWobble: 0,
+      jelloWobbleVel: 0,
+      waveTime: 0,
+      splashAmp: 0
+    };
+
+    let bubbles = [];
+    let splashParticles = [];
+    let history = [];
+    let lastTime = performance.now();
+
+    function initBubbles() {
+      bubbles = [];
+      for (let i = 0; i < 24; i++) {
+        bubbles.push({
+          xFrac: 0.08 + Math.random() * 0.84,
+          yFrac: Math.random(),
+          r: 1.5 + Math.random() * 3.5,
+          spd: 0.015 + Math.random() * 0.045,
+          wobble: Math.random() * Math.PI * 2
+        });
+      }
+    }
+    initBubbles();
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      geom.w = rect.width;
+      geom.h = rect.height;
+      geom.tubeW = Math.min(250, Math.max(150, geom.w * 0.36));
+      geom.tubeX = (geom.w - geom.tubeW) / 2;
+      geom.floorY = geom.h - 46;
+      geom.surfaceY = Math.round(geom.h * 0.34);
+      geom.pxPerM = (geom.floorY - geom.surfaceY) / TUBE_DEPTH_M;
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    // =========================================================================
+    // 3. PHYSICS HELPERS
+    // =========================================================================
+    function getBallRadiusM() {
+      return radiusMm / 1000;
+    }
+
+    // Smooth spherical cap submerged volume fraction (0..1)
+    function submergedVolumeFraction(depthCenter, R) {
+      const h = depthCenter + R; // how much of the ball bottom is below y=0
+      if (h <= 0) return 0;
+      if (h >= 2 * R) return 1;
+      // Cap volume = (pi * h^2 / 3) * (3R - h)
+      const capVol = (Math.PI * h * h / 3) * (3 * R - h);
+      const fullVol = (4 / 3) * Math.PI * R * R * R;
+      return capVol / fullVol;
+    }
+
+    function updateMetaLabels() {
+      const liq = LIQUIDS[selectedLiquid];
+      const mat = MATERIALS[selectedMaterial];
+      liquidMeta.textContent = `${liq.density} kg/m³ • ${liq.viscosity} Pa·s`;
+      materialMeta.textContent = `${mat.density} kg/m³`;
+      radiusValue.textContent = `${radiusMm} mm`;
+      heightValue.textContent = `${dropHeightCm} cm`;
+
+      const ratio = mat.density / liq.density;
+      telRatio.textContent = `${ratio.toFixed(2)}×`;
+      if (ratio < 0.99) {
+        telRatio.className = 'font-mono-num text-lg font-bold text-emerald-400 mt-0.5';
+        telBuoyancyNote.textContent = 'Floats (buoyant)';
+      } else if (ratio > 1.01) {
+        telRatio.className = 'font-mono-num text-lg font-bold text-amber-300 mt-0.5';
+        telBuoyancyNote.textContent = 'Sinks';
+      } else {
+        telRatio.className = 'font-mono-num text-lg font-bold text-sky-300 mt-0.5';
+        telBuoyancyNote.textContent = 'Neutral buoyancy';
+      }
+    }
+
+    function resetBall() {
+      sim.status = 'clamped';
+      sim.y = -dropHeightCm / 100;
+      sim.vy = 0;
+      sim.timer = 0;
+      sim.timerRunning = false;
+      sim.timerStarted = false;
+      sim.netForce = 0;
+      sim.recorded = false;
+      sim.settleTime = 0;
+      sim.splashAmp = 0;
+      splashParticles = [];
+      updateMetaLabels();
+      updateUI();
+    }
+
+    function releaseBall() {
+      if (sim.status !== 'clamped') {
+        resetBall();
+        return;
+      }
+      sim.status = 'air';
+      updateUI();
+    }
+
+    function triggerSplash(intensity) {
+      const liq = LIQUIDS[selectedLiquid];
+      sim.splashAmp = Math.min(18, 5 + intensity * 6);
+      if (liq.jello) {
+        sim.jelloWobbleVel = Math.min(16, 6 + intensity * 4);
+      }
+      const count = liq.jello ? 8 : 16;
+      const cx = geom.tubeX + geom.tubeW / 2;
+      for (let i = 0; i < count; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        splashParticles.push({
+          x: cx + side * (8 + Math.random() * 18),
+          y: geom.surfaceY,
+          vx: side * (25 + Math.random() * 95),
+          vy: -(60 + Math.random() * 120) * Math.min(1.4, intensity * 0.5 + 0.5),
+          r: 2 + Math.random() * 3.5,
+          life: 0.45 + Math.random() * 0.35,
+          color: liq.surfaceColor
+        });
+      }
+    }
+
+    function recordHistory(resultText) {
+      if (sim.recorded) return;
+      sim.recorded = true;
+      history.unshift({
+        liquid: LIQUIDS[selectedLiquid].name,
+        ball: MATERIALS[selectedMaterial].name,
+        result: resultText
+      });
+      if (history.length > 15) history.pop();
+      historyCount.textContent = `${history.length} run${history.length === 1 ? '' : 's'}`;
+      historyBody.innerHTML = history.map(r => `
+        <tr class="hover:bg-slate-800/40">
+          <td class="px-3 py-2 font-medium">${r.liquid}</td>
+          <td class="px-3 py-2">${r.ball}</td>
+          <td class="px-3 py-2 text-right font-mono-num font-semibold ${r.result === 'Floated' ? 'text-emerald-400' : 'text-sky-300'}">${r.result}</td>
+        </tr>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 4. PHYSICS STEP (Sub-stepped for stability with high viscosity/buoyancy)
+    // =========================================================================
+    function stepPhysics(dt) {
+      const liq = LIQUIDS[selectedLiquid];
+      const mat = MATERIALS[selectedMaterial];
+      const R = getBallRadiusM();
+      const volume = (4 / 3) * Math.PI * R * R * R;
+      const mass = mat.density * volume;
+      const area = Math.PI * R * R;
+
+      sim.waveTime += dt;
+      sim.splashAmp *= Math.pow(0.08, dt);
+
+      // Jello wobble spring
+      if (liq.jello) {
+        const k = 90, damp = 4.5;
+        const accW = -k * sim.jelloWobble - damp * sim.jelloWobbleVel;
+        sim.jelloWobbleVel += accW * dt;
+        sim.jelloWobble += sim.jelloWobbleVel * dt;
+      } else {
+        sim.jelloWobble = 0;
+        sim.jelloWobbleVel = 0;
+      }
+
+      // Ambient bubbles
+      const bSpeedMult = liq.jello ? 0.08 : Math.max(0.1, Math.min(1, 0.01 / liq.viscosity));
+      for (const b of bubbles) {
+        b.yFrac -= b.spd * bSpeedMult * dt;
+        b.wobble += dt * 2.2;
+        if (b.yFrac < 0.02) {
+          b.yFrac = 0.98;
+          b.xFrac = 0.08 + Math.random() * 0.84;
+        }
+      }
+
+      // Splash droplets
+      for (let i = splashParticles.length - 1; i >= 0; i--) {
+        const p = splashParticles[i];
+        p.vy += 420 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0 || p.y > geom.surfaceY + 4) splashParticles.splice(i, 1);
+      }
+
+      if (sim.status === 'clamped' || sim.status === 'bottom') {
+        if (sim.status === 'bottom') sim.vy = 0;
+        return;
+      }
+
+      const subSteps = 10;
+      const h = dt / subSteps;
+
+      for (let s = 0; s < subSteps; s++) {
+        const fSub = submergedVolumeFraction(sim.y, R);
+        const Fg = mass * G;
+        const Fb = liq.density * (volume * fSub) * G;
+
+        // Drag: Stokes linear drag + quadratic hydrodynamic drag
+        const stokes = 6 * Math.PI * liq.viscosity * R * sim.vy;
+        const Cd = 0.47;
+        const quad = 0.5 * Cd * liq.density * area * Math.abs(sim.vy) * sim.vy;
+        let Fdrag = (stokes + quad) * fSub * liq.dragBoost;
+
+        // Light air drag
+        if (fSub < 1) {
+          Fdrag += 0.5 * 0.47 * 1.225 * area * Math.abs(sim.vy) * sim.vy * (1 - fSub);
+        }
+
+        // Extra viscoelastic surface resistance for Jello
+        let Fspring = 0;
+        if (liq.jello && sim.y + R > 0 && sim.y < 0.12) {
+          Fspring = -mass * 16 * (sim.y + R);
+        }
+
+        const Fnet = Fg - Fb - Fdrag + Fspring;
+        sim.netForce = Fnet;
+        const ay = Fnet / mass;
+        sim.vy += ay * h;
+        sim.y += sim.vy * h;
+
+        // Detect first surface contact -> start timer & splash
+        if (!sim.timerStarted && sim.y + R >= 0) {
+          sim.timerStarted = true;
+          sim.timerRunning = true;
+          sim.status = 'in_liquid';
+          triggerSplash(Math.abs(sim.vy));
+        }
+
+        // Detect bottom floor collision
+        if (sim.y + R >= TUBE_DEPTH_M) {
+          sim.y = TUBE_DEPTH_M - R;
+          if (sim.timerRunning) {
+            sim.timerRunning = false;
+            recordHistory(`${sim.timer.toFixed(3)} s`);
+          }
+          if (Math.abs(sim.vy) > 0.12 && liq.viscosity < 1) {
+            sim.vy = -sim.vy * liq.restitution;
+          } else {
+            sim.vy = 0;
+            sim.status = 'bottom';
+          }
+        }
+      }
+
+      if (sim.timerRunning) {
+        sim.timer += dt;
+      }
+
+      // Detect settled floating equilibrium
+      if (sim.timerStarted && sim.status !== 'bottom') {
+        const buoyant = mat.density < liq.density;
+        if (buoyant && Math.abs(sim.vy) < 0.015 && sim.y < TUBE_DEPTH_M * 0.45) {
+          sim.settleTime += dt;
+          if (sim.settleTime > 0.9) {
+            sim.status = 'floating';
+            sim.timerRunning = false;
+            recordHistory('Floated');
+          }
+        } else {
+          sim.settleTime = 0;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 5. UI TELEMETRY UPDATE
+    // =========================================================================
+    function updateUI() {
+      canvasTimer.textContent = sim.status === 'floating'
+        ? 'Floats'
+        : `${sim.timer.toFixed(3)} s`;
+      canvasTimer.className = `font-mono-num text-2xl sm:text-3xl font-bold leading-none mt-0.5 ${
+        sim.status === 'bottom' ? 'text-sky-400'
+        : sim.status === 'floating' ? 'text-emerald-300'
+        : sim.timerRunning ? 'text-amber-300'
+        : 'text-emerald-400'
+      }`;
+
+      telVel.textContent = `${sim.vy.toFixed(2)} m/s`;
+      const depthCm = Math.max(0, (sim.y + getBallRadiusM()) * 100);
+      telDepth.textContent = `${Math.min(100, depthCm).toFixed(1)} cm`;
+
+      const arrow = sim.netForce > 0.002 ? '↓' : sim.netForce < -0.002 ? '↑' : '•';
+      telForce.textContent = `${arrow} ${Math.abs(sim.netForce).toFixed(3)} N`;
+
+      if (sim.status === 'clamped') {
+        statePill.textContent = 'CLAMPED';
+        stageBadge.textContent = 'Ready — Right-click to drop';
+        telTerm.textContent = 'Waiting for drop';
+      } else if (sim.status === 'air') {
+        statePill.textContent = 'FREE FALL';
+        stageBadge.textContent = 'Falling toward liquid surface…';
+        telTerm.textContent = 'Accelerating in air';
+      } else if (sim.status === 'in_liquid') {
+        statePill.textContent = 'SUBMERGED';
+        stageBadge.textContent = 'Timer running — falling in fluid';
+        telTerm.textContent = Math.abs(sim.netForce) < 0.02 ? 'Near terminal velocity' : 'Dragging through fluid';
+      } else if (sim.status === 'bottom') {
+        statePill.textContent = 'HIT BOTTOM';
+        stageBadge.textContent = `Stopped at ${sim.timer.toFixed(3)} s — Click Reset or Right-click`;
+        telTerm.textContent = `Final time: ${sim.timer.toFixed(3)} s`;
+      } else if (sim.status === 'floating') {
+        statePill.textContent = 'FLOATING';
+        stageBadge.textContent = 'Buoyant equilibrium reached!';
+        telTerm.textContent = 'Floats (buoyant)';
+      }
+    }
+
+    // =========================================================================
+    // 6. CANVAS RENDERING
+    // =========================================================================
+    function drawBall(cx, cy, rPx, mat) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
+
+      const grad = ctx.createRadialGradient(
+        cx - rPx * 0.34, cy - rPx * 0.34, rPx * 0.08,
+        cx, cy, rPx
+      );
+      grad.addColorStop(0, mat.hi);
+      grad.addColorStop(0.55, mat.base);
+      grad.addColorStop(1, mat.lo);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Subtle material textures
+      ctx.clip();
+      if (mat.style === 'speckled') {
+        ctx.fillStyle = 'rgba(0,0,0,0.16)';
+        for (let i = 0; i < 16; i++) {
+          const sx = cx + Math.sin(i * 12.7) * rPx * 0.72;
+          const sy = cy + Math.cos(i * 7.3) * rPx * 0.72;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 1.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (mat.style === 'wood') {
+        ctx.strokeStyle = 'rgba(40, 20, 5, 0.25)';
+        ctx.lineWidth = 1.5;
+        for (let i = -3; i <= 3; i++) {
+          ctx.beginPath();
+          ctx.moveTo(cx - rPx, cy + i * 5);
+          ctx.quadraticCurveTo(cx, cy + i * 5 + 3, cx + rPx, cy + i * 5 - 1);
+          ctx.stroke();
+        }
+      } else if (mat.style === 'metal' || mat.style === 'glass') {
+        ctx.fillStyle = 'rgba(255,255,255,0.42)';
+        ctx.beginPath();
+        ctx.ellipse(cx - rPx * 0.32, cy - rPx * 0.32, rPx * 0.28, rPx * 0.16, -Math.PI / 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    function render() {
+      const { w, h, tubeX, tubeW, surfaceY, floorY, pxPerM } = geom;
+      const cx = tubeX + tubeW / 2;
+      const liq = LIQUIDS[selectedLiquid];
+      const mat = MATERIALS[selectedMaterial];
+      const rPx = Math.max(8, getBallRadiusM() * pxPerM * 1.15);
+      const ballY = surfaceY + sim.y * pxPerM;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // Subtle lab background grid
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < w; x += 32) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      }
+      for (let y = 0; y < h; y += 32) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+
+      // Base pedestal under tube
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(tubeX - 28, floorY, tubeW + 56, 22, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // Mechanical dropper clamp above tube
+      const clampY = surfaceY - (dropHeightCm / 100) * pxPerM - rPx;
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(cx - 4, 0, 8, Math.max(12, clampY - 10));
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 3;
+      const spread = sim.status === 'clamped' ? rPx * 0.85 : rPx * 1.45;
+      ctx.beginPath();
+      ctx.moveTo(cx - spread, clampY - 16);
+      ctx.lineTo(cx - spread, clampY + 4);
+      ctx.moveTo(cx + spread, clampY - 16);
+      ctx.lineTo(cx + spread, clampY + 4);
+      ctx.stroke();
+
+      // Draw ball behind translucent liquid (or in front if opaque and above surface)
+      if (!liq.opaque || ballY < surfaceY) {
+        drawBall(cx, ballY, rPx, mat);
+      }
+
+      // Liquid body inside tube with animated meniscus wave
+      const liqGrad = ctx.createLinearGradient(0, surfaceY, 0, floorY);
+      liqGrad.addColorStop(0, liq.topColor);
+      liqGrad.addColorStop(1, liq.bottomColor);
+
+      ctx.save();
+      ctx.beginPath();
+      const waveAmp = 2.2 + sim.splashAmp + Math.abs(sim.jelloWobble) * 1.6;
+      ctx.moveTo(tubeX, surfaceY);
+      for (let i = 0; i <= 24; i++) {
+        const px = tubeX + (tubeW * i) / 24;
+        const frac = i / 24;
+        const meniscus = Math.pow(Math.abs(frac - 0.5) * 2, 3) * -4;
+        const ripple = Math.sin(frac * Math.PI * 3 + sim.waveTime * 5) * waveAmp * Math.sin(frac * Math.PI);
+        ctx.lineTo(px, surfaceY + meniscus + ripple);
+      }
+      ctx.lineTo(tubeX + tubeW, floorY);
+      ctx.lineTo(tubeX, floorY);
+      ctx.closePath();
+      ctx.fillStyle = liqGrad;
+      ctx.fill();
+
+      // Ambient bubbles / shimmer
+      ctx.clip();
+      ctx.fillStyle = liq.bubbleColor;
+      for (const b of bubbles) {
+        const bx = tubeX + b.xFrac * tubeW + Math.sin(b.wobble) * 3;
+        const by = surfaceY + b.yFrac * (floorY - surfaceY);
+        ctx.beginPath();
+        ctx.arc(bx, by, b.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Mercury metallic vertical sheen
+      if (liq.metallic) {
+        const sheen = ctx.createLinearGradient(tubeX, 0, tubeX + tubeW, 0);
+        sheen.addColorStop(0, 'rgba(15,23,42,0.35)');
+        sheen.addColorStop(0.28, 'rgba(255,255,255,0.45)');
+        sheen.addColorStop(0.65, 'rgba(100,116,139,0.2)');
+        sheen.addColorStop(1, 'rgba(15,23,42,0.45)');
+        ctx.fillStyle = sheen;
+        ctx.fillRect(tubeX, surfaceY, tubeW, floorY - surfaceY);
+      }
+      ctx.restore();
+
+      // If opaque (milk/mercury), draw a subtle hint if ball is partially above surface
+      if (liq.opaque && ballY >= surfaceY - rPx && ballY - rPx < surfaceY) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(tubeX, 0, tubeW, surfaceY);
+        ctx.clip();
+        drawBall(cx, ballY, rPx, mat);
+        ctx.restore();
+      }
+
+      // Surface highlight line
+      ctx.strokeStyle = liq.surfaceColor;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      for (let i = 0; i <= 24; i++) {
+        const px = tubeX + (tubeW * i) / 24;
+        const frac = i / 24;
+        const meniscus = Math.pow(Math.abs(frac - 0.5) * 2, 3) * -4;
+        const ripple = Math.sin(frac * Math.PI * 3 + sim.waveTime * 5) * waveAmp * Math.sin(frac * Math.PI);
+        if (i === 0) ctx.moveTo(px, surfaceY + meniscus + ripple);
+        else ctx.lineTo(px, surfaceY + meniscus + ripple);
+      }
+      ctx.stroke();
+
+      // Splash particles
+      for (const p of splashParticles) {
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // Glass tube outer walls & specular highlight
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(tubeX, 24);
+      ctx.lineTo(tubeX, floorY);
+      ctx.lineTo(tubeX + tubeW, floorY);
+      ctx.lineTo(tubeX + tubeW, 24);
+      ctx.stroke();
+
+      // Glass reflection strip
+      const glassGrad = ctx.createLinearGradient(tubeX, 0, tubeX + 26, 0);
+      glassGrad.addColorStop(0, 'rgba(255,255,255,0.20)');
+      glassGrad.addColorStop(1, 'rgba(255,255,255,0.0)');
+      ctx.fillStyle = glassGrad;
+      ctx.fillRect(tubeX + 4, 24, 22, floorY - 24);
+
+      // Graduated depth tick marks (0.00 m at surface down to 1.00 m at floor)
+      ctx.font = '500 11px JetBrains Mono, monospace';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i <= 10; i++) {
+        const ty = surfaceY + (i / 10) * (floorY - surfaceY);
+        const major = i % 2 === 0;
+        ctx.strokeStyle = major ? 'rgba(226,232,240,0.65)' : 'rgba(148,163,184,0.38)';
+        ctx.lineWidth = major ? 1.8 : 1;
+        ctx.beginPath();
+        ctx.moveTo(tubeX - (major ? 14 : 7), ty);
+        ctx.lineTo(tubeX, ty);
+        ctx.stroke();
+        if (major) {
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillText(`${(i / 10).toFixed(2)} m`, tubeX - 20, ty);
+        }
+      }
+    }
+
+    function loop(now) {
+      const dt = Math.min(0.04, (now - lastTime) / 1000);
+      lastTime = now;
+      stepPhysics(dt);
+      render();
+      updateUI();
+      requestAnimationFrame(loop);
+    }
+
+    // =========================================================================
+    // 7. EVENT LISTENERS
+    // =========================================================================
+    canvas.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      releaseBall();
+    });
+    dropBtn.addEventListener('click', releaseBall);
+    resetBtn.addEventListener('click', resetBall);
+    clearHistoryBtn.addEventListener('click', () => {
+      history = [];
+      historyCount.textContent = '0 runs';
+      historyBody.innerHTML = '<tr><td colspan="3" class="px-3 py-4 text-center text-slate-500 italic">Drop a ball to record results</td></tr>';
+    });
+
+    liquidSelect.addEventListener('change', () => { selectedLiquid = liquidSelect.value; resetBall(); });
+    materialSelect.addEventListener('change', () => { selectedMaterial = materialSelect.value; resetBall(); });
+    radiusSlider.addEventListener('input', () => { radiusMm = Number(radiusSlider.value); resetBall(); });
+    heightSlider.addEventListener('input', () => { dropHeightCm = Number(heightSlider.value); resetBall(); });
+
+    // Start
+    resizeCanvas();
+    resetBall();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
